@@ -219,7 +219,7 @@ public sealed partial class MonitorEngine
         var r = await Run(host, RemoteScript.TopProcessesScript(host), 20);
         var p = RemoteScript.Parse(r.Stdout);
         if (p.Get("procs") is not { } sec) return null;
-        var gpu = p.Get("gpuapps") is { } g ? Parsers.GpuApps(g.Lines) : [];
+        var gpu = p.Get("gpuapps") is { } g ? (Parsers.IsMthreads(g.Lines) ? Parsers.MthreadsGpuApps(g.Lines) : Parsers.GpuApps(g.Lines)) : [];
         // 这里不套用"包含"过滤，但仍然去掉系统 / 桌面进程。
         return Parsers.Processes(sec.Lines, "", host.ProcessExclude, gpu)
             .OrderByDescending(j => j.GpuMemoryMB ?? 0).ThenByDescending(j => j.CpuPercent ?? 0).Take(12).ToList();

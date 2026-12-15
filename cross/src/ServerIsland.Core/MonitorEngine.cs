@@ -524,6 +524,14 @@ public sealed partial class MonitorEngine
         }
         if (host.ShowGPU && Check("gpu", "GPU") is { NotAvailable: false } gpuSec) snap.Gpus = Parsers.Gpus(gpuSec.Lines);
 
+        // GPU 进程显存：nvidia-smi 走单独的 gpuapps 段；mthreads-gmi 的进程表就在默认摘要（gpu 段）的 Processes 里。
+        Dictionary<string, double> GpuMemory(RemoteScript.Parsed p)
+        {
+            if (p.Get("gpuapps") is { NotAvailable: false } g) return Parsers.GpuApps(g.Lines);
+            if (p.Get("gpu") is { NotAvailable: false } gs && Parsers.IsMthreads(gs.Lines)) return Parsers.MthreadsGpuApps(gs.Lines);
+            return [];
+        }
+
         var apps = ResolveApps(host.Id, parsed.Get("apps") is { } appsSec ? AppDetectors.Parse(appsSec.Lines) : null);
         var jobs = new List<RemoteJob>();
         if (host.Kind.IsScheduler())
@@ -534,7 +542,7 @@ public sealed partial class MonitorEngine
             // 单机 Slurm：同时列出不经过 Slurm 直接运行的进程（属于作业的进程已由作业行显示）。
             if (host.SlurmAlsoProcesses && Check("procs", L("进程", "Processes")) is { } ps)
             {
-                var gpuMem = parsed.Get("gpuapps") is { NotAvailable: false } g ? Parsers.GpuApps(g.Lines) : [];
+                var gpuMem = GpuMemory(parsed);
                 var inJobs = (parsed.Get("slurmpids")?.Lines ?? []).Select(l => l.TrimWs()).ToHashSet();
                 var jobIDs = jobs.Select(j => j.Id).ToHashSet();
                 var always = apps.Keys.Where(k => !jobIDs.Contains(k)).ToHashSet();
@@ -544,7 +552,7 @@ public sealed partial class MonitorEngine
         }
         else if (Check("procs", L("进程", "Processes")) is { } ps)
         {
-            var gpuMem = parsed.Get("gpuapps") is { NotAvailable: false } g ? Parsers.GpuApps(g.Lines) : [];
+            var gpuMem = GpuMemory(parsed);
             jobs = Parsers.Processes(ps.Lines, host.ProcessFilter, host.ProcessExclude, gpuMem, apps.Keys.ToHashSet());
         }
 
@@ -1275,15 +1283,17 @@ public sealed partial class MonitorEngine
         return outText;
     }
 
-    /// 检测远端有没有 squeue / nvidia-smi，用于自动判断类型。
-    public async Task<(bool Slurm, bool Pbs, bool Gpu, bool LocalSlurmd, string Info)?> Detect(HostConfig host)
+    /// 检测远端有没有 squeue / nvidia-smi / mthreads-gmi，用于自动判断类型。
+    public async Task<(bool Slurm, bool Pbs, bool Gpu, bool LocalSlurmd, string Info, string GpuTool)?> Detect(HostConfig host)
     {
         var r = await Run(host, (host.Commands.Preamble.Length == 0 ? "" : host.Commands.Preamble + "\n") + RemoteScript.DetectScript, 20);
         if (r.Status != 0) return null;
         var o = r.Stdout;
         var info = o.Split('\n').LastOrDefault(l => l.Length > 0 && !l.Contains('=')) ?? "";
         bool slurm = o.Contains("squeue=yes");
-        return (slurm, !slurm && o.Contains("qstat=yes") && o.Contains("qselect=yes"), o.Contains("nvidia-smi=yes"), o.Contains("slurmd=yes"), info.Trim());
+        bool nv = o.Contains("nvidia-smi=yes"), mtt = o.Contains("mthreads-gmi=yes");
+        return (slurm, !slurm && o.Contains("qstat=yes") && o.Contains("qselect=yes"), nv || mtt, o.Contains("slurmd=yes"), info.Trim(),
+                nv ? "nvidia-smi" : mtt ? "mthreads-gmi" : "");
     }
 
     // MARK: - 演示模式

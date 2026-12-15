@@ -48,6 +48,19 @@
 | `.github/workflows/release.yml` 🆕 | 推 `v*` tag → 构建 + 自检 + 打包 + 发 Release | 上游 CI 只上传 artifact，不发版 |
 | `README.md` / `README.en.md` / `CHANGELOG.md` | 非官方分支声明 + 修改内容 + 日期 | GPLv3 §5(a)/§6 的要求，别删 |
 
+### 2.1 v0.5.2 起：摩尔线程（Moore Threads / MUSA）GPU 支持
+
+`nvidia-smi` 不存在时，GPU 段自动退回 `mthreads-gmi` 的默认摘要（`RemoteScript.GpuSection`），
+解析在 `Parsers.MthreadsGpus` / `Parsers.MthreadsGpuApps`（`MttGpuLine` / `MttTempLine` / `MttProcLine` 三个正则）。
+`Parsers.IsMthreads` 靠抬头 `mthreads-gmi:<版本>` 或 MTT 显卡行识别，`Parsers.Gpus` 会自动分流。
+进程显存取自摘要的 `Processes:` 段（`pid -> MiB`）；`MonitorEngine.GpuMemory`、`TopProcesses` 用它，
+`DetailScript` 里进程详情的 gpu 段也用 awk 从同一段里取 `pid,mem`。
+`mthreads-gmi` 不在 PATH 时脚本会先 `. /etc/profile.d/musa.sh`（`RemoteScript.MthreadsFallback`），
+用户也可以在 `commands.preamble` 里自己 source。
+实机样例：`mthreads-gmi` 2.3.3 / MTT S5000，7 卡，显存 81920 MiB/卡（样例输出与解析单测见 `SelfTest.cs` 的 mthreads 段）。
+**坑**：GPU 进程表里的 PID 可能是容器内的 PID（docker 的 `--runtime=mthreads` 与宿主机 `ps` 对不上），
+这时显存归不到宿主进程上——是数据本身的限制，不是解析问题。
+
 ---
 
 ## 3. 不变量（破坏任何一条都会让 bug 复发或引入新问题）

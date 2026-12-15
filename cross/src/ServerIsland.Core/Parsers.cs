@@ -57,8 +57,11 @@ public static class Parsers
 
     public static List<GPUStat> Gpus(IEnumerable<string> lines)
     {
+        var arr = lines as IReadOnlyList<string> ?? lines.ToList();
+        // 摩尔线程（mthreads-gmi）的默认摘要：自动认出来，交给人手写的解析器。
+        if (IsMthreads(arr)) return MthreadsGpus(arr);
         var list = new List<GPUStat>();
-        foreach (var line in lines)
+        foreach (var line in arr)
         {
             var f = line.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.TrimWs()).ToList();
             if (f.Count < 5 || Text.Int(f[0]) is not { } idx) continue;
@@ -72,6 +75,65 @@ public static class Parsers
             });
         }
         return list;
+    }
+
+    // MARK: - 摩尔线程 mthreads-gmi
+
+    // 默认摘要里每张卡 3 行，第一行：`0    MTT S5000            |00000000:03:00.0    |0%    0MiB(81920MiB)`
+    static readonly Regex MttGpuLine = new(@"^\s*(\d+)\s+(.+?)\s*\|\s*[^|]*\|\s*(\d+)\s*%\s*(\d+(?:\.\d+)?)\s*MiB\s*\(\s*(\d+(?:\.\d+)?)\s*MiB\s*\)", RegexOptions.Compiled);
+    // 第二行带温度：`     Physical      P0     |16x(16x)            |50C   YES`
+    static readonly Regex MttTempLine = new(@"\|\s*(\d+)\s*C(?:\s|$)", RegexOptions.Compiled);
+    // Processes 段：`1    3497426       python3                                   1366MiB`
+    static readonly Regex MttProcLine = new(@"^\s*(\d+)\s+(\d+)\s+(\S.*?)\s+(\d+)\s*MiB\s*$", RegexOptions.Compiled);
+
+    /// 输出是不是 mthreads-gmi 的默认摘要（看抬头 `mthreads-gmi:2.3.3`，或者 MTT 的显卡行）。
+    public static bool IsMthreads(IEnumerable<string> lines) =>
+        lines.Any(l => l.Contains("mthreads-gmi", StringComparison.OrdinalIgnoreCase) || MttGpuLine.IsMatch(l));
+
+    /// mthreads-gmi 默认摘要 → GPU 列表（Index / Name / %GPU / 显存 MiB / 温度 °C）。
+    public static List<GPUStat> MthreadsGpus(IEnumerable<string> lines)
+    {
+        var list = new List<GPUStat>();
+        GPUStat? cur = null;
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd();
+            if (line.Trim().StartsWith("Processes:", StringComparison.Ordinal)) break;
+            if (MttGpuLine.Match(line) is { Success: true } m && Text.Int(m.Groups[1].Value) is { } idx)
+            {
+                cur = new GPUStat
+                {
+                    Index = idx, Name = m.Groups[2].Value.Trim(),
+                    Utilization = Text.Dbl(m.Groups[3].Value) ?? 0,
+                    MemoryUsedMB = Text.Dbl(m.Groups[4].Value) ?? 0,
+                    MemoryTotalMB = Text.Dbl(m.Groups[5].Value) ?? 0,
+                };
+                list.Add(cur);
+                continue;
+            }
+            if (cur != null && cur.Temperature == null && MttTempLine.Match(line) is { Success: true } t && Text.Dbl(t.Groups[1].Value) is { } temp)
+                cur.Temperature = temp;
+        }
+        return list;
+    }
+
+    /// mthreads-gmi 默认摘要的 Processes 段 → pid -> 显存 MB（同一个 pid 出现在多张卡上会相加）。
+    public static Dictionary<string, double> MthreadsGpuApps(IEnumerable<string> lines)
+    {
+        var map = new Dictionary<string, double>();
+        var inProcs = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd();
+            if (line.Trim() == "Processes:") { inProcs = true; continue; }
+            if (!inProcs) continue;
+            if (MttProcLine.Match(line) is { Success: true } m && Text.Dbl(m.Groups[4].Value) is { } mb)
+            {
+                var pid = m.Groups[2].Value;
+                map[pid] = map.GetValueOrDefault(pid) + mb;
+            }
+        }
+        return map;
     }
 
     /// pid -> 显存占用（MB）

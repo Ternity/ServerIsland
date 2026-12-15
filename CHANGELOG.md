@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.2 — 2026-12-15 (Ternity fork: Moore Threads mthreads-gmi)
+
+- **Windows: Moore Threads GPUs (MUSA) via `mthreads-gmi`.** When `nvidia-smi` is not installed the
+  remote GPU probe now falls back to `mthreads-gmi` (default summary). Per-GPU index, name,
+  utilisation, VRAM used/total and temperature are parsed, and the summary's `Processes` table gives
+  per-process VRAM just like the nvidia-smi path. If `mthreads-gmi` is not on PATH in a
+  non-interactive shell, the probe sources `/etc/profile.d/musa.sh` first (in addition to the
+  host's configured Preamble). Tested on an MTT S5000 node (`mthreads-gmi` 2.3.3): 7 GPUs parsed.
+- "Detect Type" reports `mthreads-gmi` as the GPU tool when that is what is installed; the process
+  detail page and the "processes to watch" list also resolve Moore Threads VRAM.
+- Version 0.5.2.
+
 ## v0.5.1 — unofficial Windows fix (Ternity fork, 2026-11-09)
 
 Fork of upstream v0.5.0 (`1e6393a7`). Windows-only changes; the update check and issue links now point at this fork.

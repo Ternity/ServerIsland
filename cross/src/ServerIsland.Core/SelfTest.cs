@@ -103,6 +103,45 @@ public static class SelfTest
         Check(mem != null && Math.Abs(mem.Value.Total - 263842716.0 * 1024) < 1, "内存解析");
         var gpus = Parsers.Gpus(parsed.Get("gpu")?.Lines ?? []);
         Check(gpus.Count == 2 && gpus[0].Utilization == 97 && gpus[1].MemoryTotalMB == 81920, "GPU 解析");
+
+        // 摩尔线程 mthreads-gmi 默认摘要（MTT S5000 实机输出节选：2 张卡 + Processes 段；原文见本机分析目录 mtt/gmi-summary.txt）
+        var mtt = """
+            Tue Dec 15 22:46:21 2026
+            ---------------------------------------------------------------------
+                mthreads-gmi:2.3.3           Driver Version:3.3.8-server
+            ---------------------------------------------------------------------
+            ID   Name                 |PCIe                |%GPU  Mem             
+                 Device Type   Perf   |Pcie Lane Width     |Temp  MPC Capable     
+                                                               |      ECC Mode        
+            +-------------------------------------------------------------------+
+            0    MTT S5000            |00000000:03:00.0    |0%    0MiB(81920MiB)
+                 Physical      P0     |16x(16x)            |46C   YES             
+                                                               |      On-die, EDC     
+            +-------------------------------------------------------------------+
+            1    MTT S5000            |00000000:05:00.0    |75%   1366MiB(81920MiB)
+                 Physical      P0     |16x(16x)            |61C   YES             
+                                                               |      On-die, EDC     
+            ---------------------------------------------------------------------
+
+            ---------------------------------------------------------------------
+            Processes:
+            ID   PID           Process name                           GPU Memory
+                                                                           Usage
+            +-------------------------------------------------------------------+
+            1    3497426       python3                                   1366MiB
+            +-------------------------------------------------------------------+
+            1    3497426       python3 -u train.py                       100MiB
+            ---------------------------------------------------------------------
+            """.Split('\n');
+        var mttGpus = Parsers.Gpus(mtt);
+        Check(mttGpus.Count == 2 && mttGpus[0].Name == "MTT S5000" && mttGpus[0].Index == 0 && mttGpus[0].Utilization == 0
+              && mttGpus[0].MemoryUsedMB == 0 && mttGpus[0].MemoryTotalMB == 81920 && mttGpus[0].Temperature == 46
+              && mttGpus[1].Index == 1 && mttGpus[1].Utilization == 75 && mttGpus[1].MemoryUsedMB == 1366 && mttGpus[1].Temperature == 61,
+              "GPU 解析：mthreads-gmi（MTT S5000 默认摘要）");
+        var mttApps = Parsers.MthreadsGpuApps(mtt);
+        Check(mttApps.Count == 1 && mttApps["3497426"] == 1466, "GPU 进程显存解析：mthreads-gmi Processes 段（同一 pid 多行相加）");
+        Check(RemoteScript.Build(new HostConfig("mtt")).Contains("mthreads-gmi") && RemoteScript.Build(new HostConfig("mtt")).Contains("musa.sh"),
+              "远端 GPU 段：没有 nvidia-smi 时退回 mthreads-gmi（并尝试 source musa.sh）");
         var jobs = Parsers.Squeue(parsed.Get("squeue")?.Lines ?? []);
         Check(jobs.Count == 2 && jobs[0].State == JobState.Running && jobs[0].Limit == 172800 && jobs[1].State == JobState.Pending, "squeue 解析");
         var prog = Parsers.Progress(parsed.Get("progress")?.Lines ?? []);

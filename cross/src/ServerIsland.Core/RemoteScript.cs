@@ -23,6 +23,13 @@ public static class RemoteScript
     static string SectionText(string name, string body) =>
         $"printf '{Marker}SEC {name}\\n'\n{{ {body}\n}} 2>&1\nprintf '{Marker}RC %s\\n' \"$?\"";
 
+    /// mthreads-gmi 在 PATH 里吗？不在就试着 source 一下 MUSA 的 profile（有些机器非交互登录不读它）。成功时退出码 0。
+    const string MthreadsFallback = "command -v mthreads-gmi >/dev/null 2>&1 || { [ -r /etc/profile.d/musa.sh ] && . /etc/profile.d/musa.sh >/dev/null 2>&1; }; command -v mthreads-gmi >/dev/null 2>&1";
+
+    /// GPU 段：优先 nvidia-smi（沿用设置里可自定义的 Gpu 命令）；没有就退回摩尔线程的 mthreads-gmi（默认摘要，见 Parsers.MthreadsGpus）。
+    static string GpuSection(CommandSet c) =>
+        "if command -v nvidia-smi >/dev/null 2>&1; then " + c.Gpu + "; elif " + MthreadsFallback + $"; then mthreads-gmi; else echo '{Marker}NA'; fi";
+
     /// 默认的 squeue 命令后面再接上状态和工作目录（用 `|@@SI:WD|` 隔开），一次查询同时给任务列表、工作目录和计算软件识别用。
     public const string SqueueWithWorkdir = """squeue -u "$(id -un)" -h -o '%i|%j|%T|%M|%l|%D|%R|%P|%F|%K|@@SI:WD|%T|%Z'""";
 
@@ -46,8 +53,8 @@ public static class RemoteScript
         bool listsProcesses = host.Kind == HostKind.Direct || (host.Kind.IsScheduler() && host.SlurmAlsoProcesses);
         if (host.ShowGPU || (listsProcesses && host.WatchJobs))
         {
-            // 没有 nvidia-smi 的机器直接跳过，不算错误。
-            Sec("gpu", $"if command -v nvidia-smi >/dev/null 2>&1; then {c.Gpu}; else echo '{Marker}NA'; fi");
+            // 没有 nvidia-smi 的机器：再看看是不是摩尔线程的卡（mthreads-gmi），都不是才算没有 GPU，不算错误。
+            Sec("gpu", GpuSection(c));
             if (listsProcesses && host.WatchJobs)
                 Sec("gpuapps", """if command -v nvidia-smi >/dev/null 2>&1; then SI_GA=$(""" + c.GpuApps
                     + """); SI_RC=$?; [ -z "$SI_GA" ] || printf '%s\n' "$SI_GA"; si_rc $SI_RC; else echo '""" + Marker + "NA'; fi");
@@ -189,7 +196,7 @@ public static class RemoteScript
                 ("ps", $"ps -o pid=,ppid=,user=,etimes=,pcpu=,pmem=,rss=,stat= -p {id}"),
                 ("args", $"tr '\\0' ' ' < /proc/{id}/cmdline; echo"),
                 ("cwd", $"readlink /proc/{id}/cwd"),
-                ("gpu", $"command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits | grep '^{id},'; true"),
+                ("gpu", "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits | grep '^" + id + ",'; elif " + MthreadsFallback + "; then mthreads-gmi | awk -v p=" + id + " 'f && $2 == p { m = $NF; sub(/MiB$/, \"\", m); print p \",\" m } /^Processes:/ { f = 1 }'; fi; true"),
                 // 进程的标准输出 / 错误如果被重定向到了文件，就能直接读到日志。
                 ("stdout", $"SI_P=$(readlink /proc/{id}/fd/1 2>/dev/null); case \"$SI_P\" in /dev/*|socket:*|pipe:*) echo \"{Marker}NOFILE $SI_P\"; SI_P='';; /*) ;; *) echo \"{Marker}NOFILE $SI_P\"; SI_P='';; esac\n" + TailVar("SI_P", logLines)),
                 ("stderr", $"SI_O=$(readlink /proc/{id}/fd/1 2>/dev/null); SI_E=$(readlink /proc/{id}/fd/2 2>/dev/null); case \"$SI_E\" in /dev/*) SI_E='';; /*) ;; *) SI_E='';; esac; [ \"$SI_E\" = \"$SI_O\" ] && SI_E=''\n" + TailVar("SI_E", logLines)),
@@ -252,12 +259,12 @@ public static class RemoteScript
     /// 高负载进程（给用户挑选要监听的 PID）。
     public static string TopProcessesScript(HostConfig host) => Wrap(host, [
         ("procs", """ps -u "$(id -un)" -o pid=,etimes=,pcpu=,rss=,args= --sort=-pcpu | head -n 40"""),
-        ("gpuapps", $"command -v nvidia-smi >/dev/null 2>&1 && {host.Commands.GpuApps}; true"),
+        ("gpuapps", "if command -v nvidia-smi >/dev/null 2>&1; then " + host.Commands.GpuApps + "; elif " + MthreadsFallback + "; then mthreads-gmi; fi; true"),
     ]);
 
     /// 用于"自动检测类型"。
     public const string DetectScript = """
-        for c in squeue sbatch sinfo qstat qsub qselect nvidia-smi; do
+        for c in squeue sbatch sinfo qstat qsub qselect nvidia-smi mthreads-gmi; do
           if command -v "$c" >/dev/null 2>&1; then echo "$c=yes"; else echo "$c=no"; fi
         done
         if pgrep -x slurmd >/dev/null 2>&1; then echo "slurmd=yes"; else echo "slurmd=no"; fi
