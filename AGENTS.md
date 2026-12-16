@@ -1,6 +1,6 @@
 # AGENTS.md — ServerIsland
 
-> ⚠️ **本仓库是 Ternity 维护的非官方 Windows 修复分支（unofficial fork）**，基线是上游 **v0.5.0**（GPL-3.0）。
+> ⚠️ **本仓库是 Ternity 维护的非官方 Windows 修复分支（unofficial fork）**，基线是上游 **v0.6.0**（GPL-3.0），当前版本 **0.6.1**。
 > 动手改代码前**先读 [FORK-NOTES.md](./FORK-NOTES.md)**：本分支相对上游改了什么、哪些不变量不能破坏、
 > 怎么构建 / 回归验证 / 发版、怎么和上游同步。下面这份上游文档的其余内容对本仓库同样有效。
 
