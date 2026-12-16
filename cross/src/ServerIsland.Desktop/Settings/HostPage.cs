@@ -421,6 +421,8 @@ public sealed class HostPage(SettingsWindow window, SettingsKit k, ConfigStore s
         fields.Children.Add(CommandField("GPU", "index, name, util, mem.used, mem.total, temp", host.Commands.Gpu, d.Gpu, v => Edit(h => h.Commands.Gpu = v)));
         fields.Children.Add(CommandField(L("进度文件", "Progress Files"), L("shell 通配符", "shell glob"), host.Commands.ProgressGlob, d.ProgressGlob, v => Edit(h => h.Commands.ProgressGlob = v)));
         fields.Children.Add(CommandField(L("磁盘", "Disk"), "df -P -k ~ /scratch", host.Commands.Disk, d.Disk, v => Edit(h => h.Commands.Disk = v)));
+        fields.Children.Add(k.Caption(L("磁盘：df 列出的每个挂载点都会按全局阈值（设置 → 通用 → 磁盘提醒阈值）检查；默认只查 ~（家目录）。想一起看别的盘，把挂载点加进命令即可，例如 df -P -k ~ /data /var/lib/docker。",
+            "Disk: every mount point printed by df is checked against the global threshold (Settings → General → Disk Alert Threshold); the default only checks ~ (home). Add more mount points to the command to watch them too, e.g. df -P -k ~ /data /var/lib/docker.")));
         if (engine.Ssh is OpenSshTransport && OpenSshTransport.SupportsControlMaster)
         {
             var reuse = k.ToggleRow(L("复用 SSH 连接", "Reuse SSH Connection"), null, host.ReuseConnection, v => Edit(h => h.ReuseConnection = v));

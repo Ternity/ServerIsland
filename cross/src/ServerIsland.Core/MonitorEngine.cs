@@ -1166,7 +1166,7 @@ public sealed partial class MonitorEngine
 
     void CheckDisks(HostConfig host, HostSnapshot nw, List<IslandEvent> batch)
     {
-        var threshold = Store.Settings.DiskWarnThreshold;
+        var threshold = Math.Clamp(Store.Settings.DiskWarnThreshold, 0.01, 1.0);   // 手改配置也不至于把阈值弄成 0 / >100%
         if (!_diskAlerted.TryGetValue(host.Id, out var alerted)) _diskAlerted[host.Id] = alerted = [];
         foreach (var d in nw.Disks)
         {

@@ -65,6 +65,37 @@ public sealed class GeneralPage(SettingsWindow window, SettingsKit k, ConfigStor
 
     void Touch() => store.Touch();
 
+    /// 磁盘提醒阈值：任意百分比（1–100，可带小数），回车 / 失焦 / 点“应用”生效；不合法就还原成当前值。
+    Control DiskThresholdEditor()
+    {
+        string Current() => PercentText(S.DiskWarnThreshold);
+        var box = new TextBox
+        {
+            Width = 74, Text = Current(), Watermark = "90",
+            HorizontalContentAlignment = HorizontalAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        void Apply()
+        {
+            var raw = (box.Text ?? "").Trim().TrimEnd('%', '％').Trim();
+            if (double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct) && pct >= 1 && pct <= 100)
+            {
+                S.DiskWarnThreshold = Math.Round(pct / 100.0, 4);
+                Touch();
+                box.Text = Current();
+            }
+            else box.Text = Current();
+        }
+        box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { Apply(); e.Handled = true; } };
+        box.LostFocus += (_, _) => Apply();
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center,
+            Children = { box, k.Text("%", 13, c: k.P.Secondary), k.Button(L("应用", "Apply"), Apply) },
+        };
+    }
+
+    static string PercentText(double fraction) => (fraction * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
     /// "灵动岛显示在"的选项：主屏幕、每块已连接的屏幕；选过但现在没连接的也列出来（标"未连接"）。
     List<(string Value, string Label)> ScreenChoices()
     {
@@ -264,8 +295,9 @@ public sealed class GeneralPage(SettingsWindow window, SettingsKit k, ConfigStor
             quietTimes,
             k.ToggleRow(L("数组作业首个失败立即提醒", "Alert on First Array Failure"), L("数组作业平时只在全部结束时提醒一次；打开后第一个元素失败时会额外提醒一次。",
                 "Job arrays normally alert once when all elements finish; this adds one alert when the first element fails."), S.ArrayFirstFailureAlert, v => { S.ArrayFirstFailureAlert = v; Touch(); }),
-            k.Row(L("磁盘提醒阈值", "Disk Alert Threshold"), L("超过时提醒一次；回落后再次超过会重新提醒。不受“提醒哪些任务”影响。", "Alerts once when exceeded, and again after it drops and rises again. Not affected by Alert For."),
-                k.Combo(new[] { 0.8, 0.85, 0.9, 0.95 }.Select(v => (v, $"{(int)Math.Round(v * 100)}%")), S.DiskWarnThreshold, v => { S.DiskWarnThreshold = v; Touch(); }, 100)),
+            k.Row(L("磁盘提醒阈值", "Disk Alert Threshold"), L("超过时提醒一次；回落后再次超过会重新提醒。可填 1–100 的任意百分比（如 92.5），回车或点“应用”生效。不受“提醒哪些任务”影响；检查哪些挂载点在“每台服务器 → 远程命令 → 磁盘”里改（默认只查家目录）。",
+                "Alerts once when exceeded, and again after it drops and rises again. Type any percentage from 1 to 100 (e.g. 92.5) and press Enter or Apply. Not affected by Alert For; which mounts are checked is set per host under Remote Commands → Disk (defaults to your home directory)."),
+                DiskThresholdEditor()),
         };
         var muteNote = L("静音的服务器（卡片上的铃铛）什么都不提醒，优先于这里的设置。", "Muted servers (the bell on a card) never alert, whatever is set here.");
         col.Children.Add(k.Section(L("提醒", "Alerts"), "bell", Color.Parse("#FF9F0A"), rows,

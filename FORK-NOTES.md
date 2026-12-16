@@ -61,6 +61,16 @@
 **坑**：GPU 进程表里的 PID 可能是容器内的 PID（docker 的 `--runtime=mthreads` 与宿主机 `ps` 对不上），
 这时显存归不到宿主进程上——是数据本身的限制，不是解析问题。
 
+### 2.2 v0.5.3 起：磁盘提醒阈值可手填任意百分比
+
+`GeneralPage.DiskThresholdEditor()`（Settings/GeneralPage.cs）把原来的 80/85/90/95 下拉框换成了
+`TextBox` + `%` + 「应用」：可填 1–100 的任意数（允许小数，如 `92.5`），回车 / 失焦 / 点应用生效，
+非法输入还原为当前值；写入的是 `Settings.DiskWarnThreshold`（0–1 的小数，`Math.Round(pct / 100.0, 4)`）。
+`MonitorEngine.CheckDisks` 里对阈值做了 `Math.Clamp(…, 0.01, 1.0)` 兜底。
+**阈值是全局的**（所有主机、所有 `df` 报出来的挂载点共用）；每台主机检查哪些挂载点由 `Commands.Disk`
+决定——默认 `df -P -k ~` 只查家目录。要一起看别的盘，在「服务器 → 高级 → 远程命令 → 磁盘」里加挂载点，
+例如 `df -P -k ~ / /data /var/lib/docker`。HostPage 里那条 Caption 就是在说这件事。
+
 ---
 
 ## 3. 不变量（破坏任何一条都会让 bug 复发或引入新问题）

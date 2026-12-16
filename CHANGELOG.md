@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.3 — 2026-12-16 (Ternity fork: free-form disk threshold)
+
+- **Disk alert threshold can now be typed.** Settings → General → Disk Alert Threshold used to be a
+  combo box limited to 80 / 85 / 90 / 95 %. It is now a text field: enter any percentage from 1 to 100
+  (decimals allowed, e.g. `92.5` or `99`), press Enter or click Apply. Out-of-range or non-numeric
+  input falls back to the current value. The alert check clamps the stored value to 1–100 %.
+- The per-host Disk command help now says that every mount point printed by `df` is checked against
+  that global threshold – the default `df -P -k ~` only watches the home filesystem; add mount points
+  (e.g. `df -P -k ~ /data /var/lib/docker`) to watch more of them. No new dependencies.
+- Version 0.5.3.
+
 ## v0.5.2 — 2026-12-15 (Ternity fork: Moore Threads mthreads-gmi)
 
 - **Windows: Moore Threads GPUs (MUSA) via `mthreads-gmi`.** When `nvidia-smi` is not installed the
