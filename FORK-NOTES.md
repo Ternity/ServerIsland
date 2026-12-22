@@ -3,10 +3,10 @@
 > 这个仓库是 **Ternity 维护的非官方 Windows 修复分支**（unofficial fork），不是上游。
 > **动手改代码前先读完本文**，再读上游的 `AGENTS.md` 和 `references/`（那些文档对本仓库同样有效，本文只写"和上游不一样的地方"）。
 
-- 上游：<https://github.com/zhyan0603/ServerIsland>，当前基线 **v0.6.0**（commit `f40fa6e`，2026-12-08），GPL-3.0
-- 本分支：<https://github.com/Ternity/ServerIsland>，版本 **0.6.1**，同样 **GPL-3.0**
-- 相对上游 v0.6.0，只有 **Windows 侧行为**（`cross/` 里的 C# 版）被改过；Swift 的 Mac 版保持上游原样，也不在本分支发布
-- 沿革：v0.5.1 = 置顶/单实例修复；v0.5.2 = 摩尔线程 mthreads-gmi；v0.5.3 = 磁盘阈值手填；v0.6.1 = 合入上游 v0.6.0 并保留上面全部改动
+- 上游：<https://github.com/zhyan0603/ServerIsland>，当前基线 **v0.7.0**（2026-12-22），GPL-3.0
+- 本分支：<https://github.com/Ternity/ServerIsland>，版本 **0.7.1**，同样 **GPL-3.0**
+- 相对上游 v0.7.0，只有 **Windows 侧行为**（`cross/` 里的 C# 版）被改过；Swift 的 Mac 版保持上游原样，也不在本分支发布
+- 沿革：v0.5.1 = 置顶/单实例修复；v0.5.2 = 摩尔线程 mthreads-gmi；v0.5.3 = 磁盘阈值手填；v0.6.1 = 合入上游 v0.6.0 并保留上面全部改动；v0.7.1 = 合入上游 v0.7.0 并保留上面全部改动
 - 本分支的 Release 只发 Windows 的 `ServerIsland-<版本>-win-x64.zip`
 
 ---
