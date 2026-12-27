@@ -99,8 +99,15 @@ public static class UiSmoke
                 island.SetHovering(false);
                 engine.Emit(new IslandEvent(EventKind.Failed, "eval_mmlu 失败", "OUT_OF_MEMORY · 用时 0:42:18", store.Settings.Hosts[0].DisplayName, store.Settings.Hosts[0].Id));
             }, () => island),
-            (0.2, "6-pet", () => { engine.DismissEvent(); app.SetDisplayMode(DisplayMode.Pet); }, () => app.PetWindow),
-            (0.2, "7-pet-panel", () => { island.State.Pinned = true; island.SetPetHover(true); }, () =>
+            (0.2, "6-pet", () => { engine.DismissEvent(); app.SetDisplayMode(DisplayMode.Pet); }, () =>
+            {
+                double size = store.Settings.PetSize.WindowSize();
+                if (app.PetWindow?.Content is Control pet &&
+                    (Math.Abs(pet.Bounds.Width - size) > 1 || Math.Abs(pet.Bounds.Height - size) > 1))
+                    Errors.Add($"6-pet: expected {size} × {size}, got {pet.Bounds.Size}");
+                return app.PetWindow;
+            }),
+            (0.2, "7-pet-panel", island.TogglePinned, () =>
             {
                 Console.WriteLine($"   pet panel opens {(island.ShapeAtTop ? "downward" : "upward")}");
                 return island;
@@ -116,6 +123,80 @@ public static class UiSmoke
                 if (Math.Abs(island.Position.Y - _dockedY) > 2)
                     Errors.Add($"8-back-to-island: window y={island.Position.Y}, was {_dockedY} before pet mode");
                 return island;
+            }),
+            (0.2, "8a-workbench-server", () => app.ShowWorkbench(false), () =>
+            {
+                if (app.Workbench == null || !app.Workbench.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(t => t.Text == engine.Snapshots[store.Settings.Hosts[0].Id].Jobs.Last().Name))
+                    Errors.Add("Workbench server job list missing");
+                return app.Workbench;
+            }),
+            (0.2, "8b-workbench-agent", () => app.ShowWorkbench(true), () =>
+            {
+                var window = app.Workbench!;
+                var labels = window.GetVisualDescendants().OfType<TextBlock>().ToList();
+                var usage = labels.FirstOrDefault(t => t.Text is "Token 用量" or "Token Usage");
+                var sessions = labels.FirstOrDefault(t => t.Text?.StartsWith("会话 ") == true || t.Text?.StartsWith("Sessions ·") == true);
+                if (usage?.TranslatePoint(default, window) is not { } top ||
+                    sessions?.TranslatePoint(default, window) is not { } bottom || bottom.Y <= top.Y)
+                    Errors.Add("Workbench sessions should appear below token usage");
+                return window;
+            }),
+            (0.2, "8c-workbench-search", () =>
+            {
+                var query = DemoData.AgentSessions.First(s => s.Plan.Total > 0).Plan.Now;
+                app.Workbench!.GetVisualDescendants().OfType<TextBox>().Single().Text = query;
+            }, () =>
+            {
+                var window = app.Workbench!;
+                if (window.State.ExpandedAgentSessions != true || !window.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(t => t.Text is "会话 1" or "Sessions · 1"))
+                    Errors.Add("Searching the current plan step should show one session");
+                return window;
+            }),
+            (0.2, "8d-workbench-clear", () => app.Workbench!.GetVisualDescendants().OfType<TextBox>().Single().Text = "", () =>
+            {
+                if (app.Workbench!.State.ExpandedAgentSessions != null ||
+                    !app.Workbench.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text is "Token 用量" or "Token Usage"))
+                    Errors.Add("Clearing search should restore both sections");
+                return app.Workbench;
+            }),
+            (0.2, "8e-workbench-host", () => app.Workbench!.SelectMode(false, store.Settings.Hosts[0].Id), () =>
+            {
+                var w = app.Workbench!;
+                if (!w.State.CanWorkbenchGoBack || !w.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(t => t.Text is "系统资源" or "System Resources"))
+                    Errors.Add("Workbench host dashboard did not render System Resources or back breadcrumb");
+                return w;
+            }),
+            (0.2, "8f-workbench-schedule", () => app.Workbench!.OpenSchedule(ScheduleMode.Timeline), () =>
+            {
+                var w = app.Workbench!;
+                if (!w.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text is "下一个完成" or "Next to Finish"))
+                    Errors.Add("Workbench schedule board did not render");
+                return w;
+            }),
+            (0.2, "8g-workbench-light", () =>
+            {
+                store.Settings.WorkbenchTheme = WorkbenchTheme.Light;
+                store.Touch();
+                app.Workbench!.SelectMode(false, store.Settings.Hosts[0].Id);
+            }, () =>
+            {
+                var w = app.Workbench!;
+                if (!w.IsLightTheme) Errors.Add("Workbench light theme did not activate");
+                if (!w.State.WorkbenchGoBack() || w.State.WorkbenchHost != null)
+                    Errors.Add("Workbench back navigation from host to overview failed");
+                store.Settings.WorkbenchTheme = WorkbenchTheme.Dark;
+                store.Touch();
+                return w;
+            }),
+            (0.2, "8h-statusbar-mode", () => { app.Workbench?.Close(); app.SetDisplayMode(DisplayMode.StatusBar); }, () =>
+            {
+                if (island.IsVisible) Errors.Add("8h-statusbar-mode: island should be hidden in tray-only mode");
+                app.SetDisplayMode(DisplayMode.Island);
+                app.ShowSettings();
+                return app.Settings;
             }),
             (0.2, "9-settings", () => app.ShowSettings(), () => app.Settings),
         };

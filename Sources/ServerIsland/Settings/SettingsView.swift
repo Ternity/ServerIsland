@@ -24,14 +24,13 @@ final class SettingsWindowController {
             w.contentView = NSHostingView(rootView: SettingsView(store: store, engine: engine))
             w.center()
             window = w
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
-                MainActor.assumeIsolated { _ = NSApp.setActivationPolicy(.accessory) }
-            }
+            w.delegate = NSApp.delegate as? AppDelegate
         }
         // 菜单栏 App 打开窗口时需要临时激活。主菜单按当前语言重建一次（编辑菜单让输入框能用 ⌘V 等快捷键）。
         NSApp.mainMenu = AppDelegate.makeMainMenu()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
     }
 }
@@ -89,62 +88,66 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
-                Section {
-                    SidebarRow(title: L("通用", "General"), subtitle: L("轮询、提醒、提示音", "Refresh, alerts, sounds"),
-                               symbol: "gearshape.fill", tint: .gray)
-                        .tag(SettingsPage.general)
-                    SidebarRow(title: L("进度识别", "Progress Detection"),
-                               subtitle: store.settings.progressRules.isEmpty ? L("内置软件、自定义规则", "Built-in apps, custom rules")
-                                   : L("\(store.settings.progressRules.count) 条自定义规则", "\(store.settings.progressRules.count) custom rules"),
-                               symbol: "wand.and.stars", tint: .indigo)
-                        .tag(SettingsPage.rules)
-                    SidebarRow(title: L("计费", "Billing"),
-                               subtitle: store.settings.billingEnabled ? L("已开启 · 估算费用", "On · cost estimates") : L("按卡时估算花费", "Estimate GPU-hour costs"),
-                               symbol: "creditcard.fill", tint: .orange)
-                        .tag(SettingsPage.billing)
-                    SidebarRow(title: L("手机推送", "Phone Push"),
-                               subtitle: store.settings.phonePush.enabled && engine.phonePush.hasKey
-                                   ? L("已开启 · ", "On · ") + store.settings.phonePush.scope.shortLabel
-                                   : L("任务结束推送到微信", "Job alerts to WeChat / WeCom"),
-                               symbol: "iphone.radiowaves.left.and.right", tint: .green)
-                        .tag(SettingsPage.push)
-                    SidebarRow(title: L("Agent", "Agents"), subtitle: L("会话、钩子、桌面提醒", "Sessions, hooks, desktop alerts"),
-                               symbol: "terminal.fill", tint: .orange)
-                        .tag(SettingsPage.agents)
-                    // 外接副屏：只有在通用页底部打开以后才出现。
-                    if store.settings.usbDisplay {
-                        SidebarRow(title: L("副屏", "Display"),
-                                   subtitle: engine.displayLink?.connected == true ? L("已连接", "Connected") : L("ESP32 小屏幕", "ESP32 screen"),
-                                   symbol: "display", tint: .teal)
-                            .tag(SettingsPage.display)
+            VStack(spacing: 0) {
+                List(selection: $selection) {
+                    Section {
+                        SidebarRow(title: L("通用", "General"), subtitle: L("轮询、提醒、提示音", "Refresh, alerts, sounds"),
+                                   symbol: "gearshape.fill", tint: .gray)
+                            .tag(SettingsPage.general)
+                        SidebarRow(title: L("进度识别", "Progress Detection"),
+                                   subtitle: store.settings.progressRules.isEmpty ? L("内置软件、自定义规则", "Built-in apps, custom rules")
+                                       : L("\(store.settings.progressRules.count) 条自定义规则", "\(store.settings.progressRules.count) custom rules"),
+                                   symbol: "wand.and.stars", tint: .indigo)
+                            .tag(SettingsPage.rules)
+                        SidebarRow(title: L("计费", "Billing"),
+                                   subtitle: store.settings.billingEnabled ? L("已开启 · 估算费用", "On · cost estimates") : L("按卡时估算花费", "Estimate GPU-hour costs"),
+                                   symbol: "creditcard.fill", tint: .orange)
+                            .tag(SettingsPage.billing)
+                        SidebarRow(title: L("手机推送", "Phone Push"),
+                                   subtitle: engine.phonePush.isAnyActive
+                                       ? L("已开启 · ", "On · ") + store.settings.phonePush.scope.shortLabel
+                                       : L("任务结束推送到微信", "Job alerts to WeChat / WeCom"),
+                                   symbol: "iphone.radiowaves.left.and.right", tint: .green)
+                            .tag(SettingsPage.push)
+                        SidebarRow(title: L("Agent", "Agents"), subtitle: L("会话、钩子、桌面提醒", "Sessions, hooks, desktop alerts"),
+                                   symbol: "terminal.fill", tint: .orange)
+                            .tag(SettingsPage.agents)
+                        // 外接副屏：只有在通用页底部打开以后才出现。
+                        if store.settings.usbDisplay {
+                            SidebarRow(title: L("副屏", "Display"),
+                                       subtitle: engine.displayLink?.connected == true ? L("已连接", "Connected") : L("ESP32 小屏幕", "ESP32 screen"),
+                                       symbol: "display", tint: .teal)
+                                .tag(SettingsPage.display)
+                        }
+                        if let page = LocalExtensions.type?.settingsPage(store: store) {
+                            SidebarRow(title: page.title, subtitle: page.subtitle, symbol: page.symbol, tint: page.tint)
+                                .tag(SettingsPage.local)
+                        }
                     }
-                    if let page = LocalExtensions.type?.settingsPage(store: store) {
-                        SidebarRow(title: page.title, subtitle: page.subtitle, symbol: page.symbol, tint: page.tint)
-                            .tag(SettingsPage.local)
+                    Section {
+                        ForEach(store.settings.hosts) { host in
+                            HostSidebarRow(host: host, snap: engine.snapshots[host.id])
+                                .tag(SettingsPage.host(host.id))
+                                .contextMenu { orderMenu(host.id) }
+                        }
+                        .onMove { from, to in store.settings.hosts.move(fromOffsets: from, toOffset: to) }
+                        // 侧栏样式的列表不画 footer，提示放成一行不能选中的小字
+                        if store.settings.hosts.count > 1 {
+                            Text(L("拖动或右键可调整顺序", "Drag or right-click to reorder"))
+                                .font(.caption2).foregroundStyle(.tertiary)
+                                .help(L("刘海里也按这个顺序显示", "The island uses the same order"))
+                                .selectionDisabled()
+                        }
+                    } header: {
+                        Text(L("服务器", "Servers"))
                     }
                 }
-                Section {
-                    ForEach(store.settings.hosts) { host in
-                        HostSidebarRow(host: host, snap: engine.snapshots[host.id])
-                            .tag(SettingsPage.host(host.id))
-                            .contextMenu { orderMenu(host.id) }
-                    }
-                    .onMove { from, to in store.settings.hosts.move(fromOffsets: from, toOffset: to) }
-                    // 侧栏样式的列表不画 footer，提示放成一行不能选中的小字
-                    if store.settings.hosts.count > 1 {
-                        Text(L("拖动或右键可调整顺序", "Drag or right-click to reorder"))
-                            .font(.caption2).foregroundStyle(.tertiary)
-                            .help(L("刘海里也按这个顺序显示", "The island uses the same order"))
-                            .selectionDisabled()
-                    }
-                } header: {
-                    Text(L("服务器", "Servers"))
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
-            .safeAreaInset(edge: .bottom) {
+                .listStyle(.sidebar)
+                .frame(maxHeight: .infinity)
+                .clipped()
+
+                Divider()
+
                 VStack(spacing: 6) {
                     Button { showingAdd = true } label: {
                         Label(L("添加服务器", "Add Server"), systemImage: "plus.circle.fill")
@@ -165,6 +168,7 @@ struct SettingsView: View {
                 }
                 .padding(12)
             }
+            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
         } detail: {
             Group {
                 switch selection {
@@ -368,6 +372,7 @@ extension GeneralSettingsView {
 }
 
 struct GeneralSettingsView: View {
+    @ObservedObject private var appLogo = AppLogo.shared
     @ObservedObject var store: ConfigStore
     @ObservedObject var engine: MonitorEngine
     @State private var confirmClearLog = false
@@ -395,8 +400,8 @@ struct GeneralSettingsView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 58, height: 58)
+                    Image(nsImage: appLogo.image)
+                        .resizable().scaledToFit().frame(width: 58, height: 58)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("ServerIsland").font(.system(size: 20, weight: .bold, design: .rounded))
                         Text(L("版本 ", "Version ") + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"))
@@ -455,12 +460,56 @@ struct GeneralSettingsView: View {
                 Picker(L("显示为", "Show as"), selection: $store.settings.displayMode) {
                     Text(L("灵动岛", "Island")).tag(DisplayMode.island)
                     Text(L("桌面小章鱼", "Desktop Pet")).tag(DisplayMode.pet)
+                    Text(L("状态栏", "Menu Bar")).tag(DisplayMode.statusBar)
                 }
                 .pickerStyle(.segmented)
+                if store.settings.displayMode == .pet {
+                    Picker(L("桌宠风格", "Pet Style"), selection: $store.settings.petStyle) {
+                        ForEach(PetStyle.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Picker(L("桌宠大小", "Pet Size"), selection: $store.settings.petSize) {
+                        ForEach(PetSize.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle(isOn: $store.settings.petEdgeDock) {
+                        HelpLabel(L("边缘贴边半隐藏", "Edge Auto-Peek"),
+                                  help: L("把小章鱼拖到屏幕左 / 右边缘时自动躲在侧边、探出半个小脑袋扒着屏幕，鼠标移近、固定面板或有提醒时探出。",
+                                          "Tucks Tako behind the left or right screen edge with half its head peeking out when dragged near it; pops out on hover, pin, or alerts."))
+                    }
+                }
+                if store.settings.displayMode == .statusBar {
+                    StatusBarItemsEditor(items: $store.settings.statusBarItems)
+                    Picker(selection: $store.settings.statusBarWindow) {
+                        ForEach(StatusBarWindow.allCases) { Text($0.label).tag($0) }
+                    } label: {
+                        HelpLabel(L("完成统计范围", "Completed Window"),
+                                  help: L("统计多长时间内已完成的任务（如最近 1 小时、3 小时或今天）；运行中与排队中始终显示当前活跃任务数。",
+                                          "Time window for counting completed jobs (e.g. last 1h, 3h, or today). Running and pending always reflect current active jobs."))
+                    }
+                    .disabled(!store.settings.statusBarItems.contains(.completed))
+                    Toggle(isOn: $store.settings.statusBarPopupOnError) {
+                        HelpLabel(L("状态异常时自动弹出", "Pop Up on Errors"),
+                                  help: L("当有任务失败、警告或服务器连接异常 / 需要登录时，自动临时弹出灵动岛面板提醒；关闭或收起后自动回到纯状态栏模式。",
+                                          "Temporarily pops up the island when a job fails, warns, or a server disconnects / needs login, then hides back to the menu bar."))
+                    }
+                    HStack {
+                        HelpLabel(L("完成动画", "Completion Animation"),
+                                  help: L("有任务完成时，顶部状态栏会以薄荷绿呼吸高亮播报「✓+1 完成」，再平滑过渡到最新计数。",
+                                          "When a job finishes, the menu bar pulses softly in mint with \"✓+1 done\" before updating the counters."))
+                        Spacer()
+                        Button {
+                            engine.triggerCompletionPulse(count: 1)
+                        } label: {
+                            Label(L("预览", "Preview"), systemImage: "sparkles")
+                        }
+                        .buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
                 Picker(L("收起时", "When Collapsed"), selection: $store.settings.collapsedStyle) {
                     ForEach(CollapsedStyle.allCases) { Text($0.label).tag($0) }
                 }
-                .disabled(store.settings.displayMode == .pet)
+                .disabled(store.settings.displayMode != .island)
                 Picker(selection: $store.settings.islandStartMode) {
                     ForEach(IslandStartMode.allCases) { Text($0.shortLabel).tag($0) }
                 } label: {
@@ -468,6 +517,7 @@ struct GeneralSettingsView: View {
                               help: L("控制灵动岛展开和桌面小章鱼默认进入 ServerIsland 还是 AgentIsland。自动：所有服务器空闲且有 Agent 正在运行或待确认时进入 AgentIsland；也可固定在某一侧，或记住上次切换的模式。在刘海标题按钮上右键可快速切换。",
                                       "Choose whether the island and desktop pet open in ServerIsland or AgentIsland. Automatic switches to AgentIsland when all servers are idle and agents are active. Right-click the island title pill to switch anytime."))
                 }
+                .disabled(store.settings.displayMode == .statusBar)
                 Picker(selection: $store.settings.islandScreen) {
                     ForEach(screenChoices, id: \.value) { Text($0.label).tag($0.value) }
                 } label: {
@@ -475,12 +525,13 @@ struct GeneralSettingsView: View {
                               help: L("灵动岛放在哪块屏幕上。自动：有刘海的屏幕优先，其次是内建屏幕，再其次是主屏幕（菜单栏所在的那块）。选了某块显示器但它没连接时，按自动处理。",
                                       "Which screen the island lives on. Automatic: the screen with a notch, then the built-in screen, then the main screen (the one with the menu bar). If the chosen display isn't connected, Automatic is used."))
                 }
-                .disabled(store.settings.displayMode == .pet)
+                .disabled(store.settings.displayMode != .island)
                 Toggle(isOn: $store.settings.foldIdleHosts) {
                     HelpLabel(L("合并空闲的服务器", "Group Idle Servers"),
                               help: L("展开面板里，没有任务的服务器合并成一行，点击可以展开。全部空闲时照常显示。",
                                       "Servers with no jobs are grouped into one line you can click to expand. All cards show when everything is idle."))
                 }
+                .disabled(store.settings.displayMode == .statusBar)
             } header: { SettingsHeader(title: L("显示方式", "Display Mode"), symbol: "rectangle.topthird.inset.filled", tint: .indigo) }
 
             Section {
@@ -736,5 +787,98 @@ struct QuietTimePicker: View {
         }
         .labelsHidden()
         .fixedSize()
+    }
+}
+
+/// 状态栏显示项与顺序编辑器：支持增删项和上下调整顺序，并实时预览效果。
+struct StatusBarItemsEditor: View {
+    @Binding var items: [StatusBarItem]
+
+    private var available: [StatusBarItem] {
+        StatusBarItem.allCases.filter { !items.contains($0) }
+    }
+
+    private var previewText: String {
+        items.isEmpty ? L("仅图标", "Icon only") : items.map(\.sample).joined(separator: "  ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                HelpLabel(L("状态栏显示与顺序", "Menu Bar Items & Order"),
+                          help: L("勾选并调整各项的显示顺序，顶部状态栏会按这里的顺序用两个空格隔开显示；全部移除时仅显示图标。",
+                                  "Choose which counters appear in the menu bar and their order, separated by two spaces. Remove all to show only the icon."))
+                Spacer()
+                Text(previewText)
+                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+            }
+
+            if !items.isEmpty {
+                VStack(spacing: 4) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        HStack(spacing: 8) {
+                            Text(item.symbol)
+                                .font(.system(size: 12, weight: .semibold))
+                                .frame(width: 16, alignment: .center)
+                                .foregroundStyle(.secondary)
+                            Text(item.label)
+                                .font(.system(size: 12.5))
+                            Spacer()
+                            Button {
+                                guard index > 0 else { return }
+                                items.swapAt(index, index - 1)
+                            } label: {
+                                Image(systemName: "chevron.up").font(.system(size: 10, weight: .semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(index == 0)
+                            .help(L("上移", "Move up"))
+
+                            Button {
+                                guard index + 1 < items.count else { return }
+                                items.swapAt(index, index + 1)
+                            } label: {
+                                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(index + 1 == items.count)
+                            .help(L("下移", "Move down"))
+
+                            Button {
+                                items.remove(at: index)
+                            } label: {
+                                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(L("移除", "Remove"))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+            }
+
+            if !available.isEmpty {
+                HStack(spacing: 6) {
+                    Text(L("添加：", "Add:")).font(.caption).foregroundStyle(.secondary)
+                    ForEach(available) { item in
+                        Button {
+                            items.append(item)
+                        } label: {
+                            Text("+ \(item.symbol) \(item.label)").font(.caption)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 }

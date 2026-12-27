@@ -3,13 +3,15 @@
 > 这个仓库是 **Ternity 维护的非官方 Windows 修复分支**（unofficial fork），不是上游。
 > **动手改代码前先读完本文**，再读上游的 `AGENTS.md` 和 `references/`（那些文档对本仓库同样有效，本文只写"和上游不一样的地方"）。
 
-- 上游：<https://github.com/zhyan0603/ServerIsland>，当前基线 **v0.7.0**（2026-12-22），GPL-3.0
-- 本分支：<https://github.com/Ternity/ServerIsland>，版本 **0.7.1**，同样 **GPL-3.0**
-- 相对上游 v0.7.0，只有 **Windows 侧行为**（`cross/` 里的 C# 版）被改过；Swift 的 Mac 版保持上游原样，也不在本分支发布
-- 沿革：v0.5.1 = 置顶/单实例修复；v0.5.2 = 摩尔线程 mthreads-gmi；v0.5.3 = 磁盘阈值手填；v0.6.1 = 合入上游 v0.6.0 并保留上面全部改动；v0.7.1 = 合入上游 v0.7.0 并保留上面全部改动
+- 上游：<https://github.com/zhyan0603/ServerIsland>，当前基线 **v0.8.1**（2026-12-27），GPL-3.0
+- 本分支：<https://github.com/Ternity/ServerIsland>，版本 **0.8.2**，同样 **GPL-3.0**
+- 相对上游 v0.8.1，只有 **Windows 侧行为**（`cross/` 里的 C# 版）被改过；Swift 的 Mac 版保持上游原样，也不在本分支发布
+- 沿革：v0.5.1 = 置顶/单实例修复；v0.5.2 = 摩尔线程 mthreads-gmi；v0.5.3 = 磁盘阈值手填；v0.6.1 = 合入上游 v0.6.0 并保留上面全部改动；v0.7.1 = 合入上游 v0.7.0 并保留上面全部改动；v0.8.2 = 合入上游 v0.8.1 并保留上面全部改动
 - 本分支的 Release 只发 Windows 的 `ServerIsland-<版本>-win-x64.zip`
 
 ---
+
+> 截至 v0.8.1（2026-12-27）上游仍未包含以下任何一项 fork 改动：`grep -n mthreads` / `SetWindowPos` / `WinSingleInstance` 在 v0.8.1 源码里都是 0 命中，磁盘阈值仍是 4 档下拉框。
 
 ## 1. 为什么要这个分支（根因，已实测）
 

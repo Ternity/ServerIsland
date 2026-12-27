@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.8.2 — 2026-12-27 (Ternity fork: upstream v0.8.1 + Windows fixes)
+
+- **Merged upstream v0.8.1** (v0.8.0 + v0.8.1): Mint Gummy Tako desktop pet (style/size presets, right-click
+  menu, edge auto-peek), WeChat ClawBot (iLink) phone push via QR scan, Menu Bar / Tray-Only display mode,
+  Workbench timeline + calendar + Copy Diagnostics for AI, and reduced idle timer/animation overhead on
+  Windows and Linux; v0.8.1 fixes the macOS notch symmetry regression and docs.
+- **Kept all fork changes on top of v0.8.1**: topmost z-order re-assert + single-instance bring-up (v0.5.1),
+  Moore Threads `mthreads-gmi` GPU monitoring (v0.5.2), free-form disk alert threshold 1–100 % (v0.5.3),
+  update-check / issue URLs pointing at this fork, and the fork notices.
+- Adapted the topmost watchdog to upstream's on-demand timers: the 2 s timer only runs while the island
+  window is visible and is stopped on close (same policy as upstream's live/watch timers).
+- Version 0.8.2.
+
+## v0.8.1 — 2026-12-27
+
+- **macOS notch symmetry fix**: removed the automatic left-shift collapsed layout so the collapsed island always stays symmetrically centered around the hardware notch instead of falsely shifting left due to macOS status-bar layer windows.
+- **Docs & website**: updated `README.md`, `README.en.md` and the website (home page, user guide and feature tour) to cover Workbench, Finish Schedule, Copy Diagnostics for AI, WeChat ClawBot QR push, Menu Bar / Tray-Only display mode, and Mint Gummy Tako.
+
+## v0.8.0 — 2026-12-26
+
+- **Mint Gummy Tako Desktop Pet (macOS, Windows & Linux)**
+  - Choose `Mint Gummy` or `2D Pixel` in Settings or the pet’s right-click menu. The new 2.5D style has a rounded silhouette, soft highlights and short waving arms. Tako looks toward the pointer, tilts when dragged, bounces on landing and spins when petted, and rotates between built-in status props (server rack lights when running, amber hourglass when queued, checkmark printer on completion, and sparking rack on failure) alongside keyboard/coffee/sleep/star poses. The notch and menu bar keep their original pixel art.
+  - Added desktop pet **size presets** (`Small` / `Medium` / `Large`), **right-click context menu** (Open Workbench, Switch ServerIsland ↔ AgentIsland, Refresh Now, Pet Tako, Style/Size/Edge Auto-Peek/Display Mode, Settings), and optional **Edge Auto-Peek** (tucks halfway off left/right screen edges when idle and slides out on hover, pin, or alerts).
+- **WeChat ClawBot (iLink) phone push channel (macOS, Windows & Linux)** ([#10](https://github.com/zhyan0603/ServerIsland/pull/10)): bind personal WeChat via QR scan alongside WeCom webhooks, with credentials stored only in the system keychain / credential store and an inline QR renderer.
+- **Menu Bar / Tray-Only display mode (macOS, Windows & Linux)** ([#11](https://github.com/zhyan0603/ServerIsland/pull/11)): compact status counters with configurable completed time window and optional pop-up on job failures or server errors.
+- **Workbench Phase 2 & productivity upgrades (macOS, Windows & Linux)**:
+  - Light / Dark / System workbench theme switcher, `< Parent / Title` breadcrumb back navigation, upgraded server tiles (status accent bar, hover quick actions, multi-GPU array, focus jobs preview), single-host dashboard (`WorkbenchHostView`), and **Finish Schedule** Gantt timeline & 7/14/28-day calendar view.
+  - **Copy Diagnostics for AI**: one-click `For AI` button on Job Details and failed History error tails to copy clean Markdown diagnostics (job metadata, solver progress, and log/error tail) with zero extra SSH calls.
+  - **Quick filter pills & keyboard ergonomics**: one-tap `All` / `Solvers` / `Overrun` / `Failed` chips in Workbench All Jobs, persisted Cards/List overview preference, saved Workbench window bounds on Windows/Linux, and in-window shortcuts (`⌘/Ctrl+F` search, `⌘/Ctrl+R` or `F5` refresh, `⌘/Ctrl+1–5` views, `Esc` / `⌘[` / `Alt+←` back).
+  - Consistent load-based memory gauge tinting across Overview and single-host views, and clearer `WeCom` vs `WeChat ClawBot` section headings in Phone Push settings.
+- **Cross-platform idle CPU optimization**: on-demand `IslandWindow` timers (stopped when collapsed/hidden) and shared `PetView` animation clock with static brush caching.
+
 ## v0.7.1 — 2026-12-22 (Ternity fork: upstream v0.7.0 + Windows fixes)
 
 - **Merged upstream v0.7.0** (2026-12-22): Torque `qstat -x` XML fallback (#9), WPT & HyFF training progress
