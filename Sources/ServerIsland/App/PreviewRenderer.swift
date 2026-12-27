@@ -52,7 +52,9 @@ enum PreviewRenderer {
                     if !floating || hovering || engine.currentEvent != nil {
                         IslandRootView(vm: vm, engine: engine, store: store)
                     }
-                    if floating { DesktopPetView(engine: engine, store: store, agentOverride: agentMode ? true : false) }
+                    if floating {
+                        DesktopPetView(engine: engine, store: store, motion: DesktopPetMotion(), agentOverride: agentMode ? true : false)
+                    }
                     if floating && hovering { Spacer().frame(height: 24) }
                 }
             }
@@ -67,7 +69,7 @@ enum PreviewRenderer {
             }
         }
 
-        // 宠物表情一览
+        // 宠物表情一览（像素 + 薄荷软糖，保留既有预览文件名）
         let pets = HStack(spacing: 28) {
             ForEach([PetMood.idle, .working, .waiting, .happy, .sad, .worried, .sprint, .wave, .training, .sparkle, .bubble, .sprout, .flower, .music, .coffee, .moon], id: \.self) { m in
                 VStack(spacing: 10) {
@@ -83,6 +85,90 @@ enum PreviewRenderer {
             try? png.write(to: url.appendingPathComponent("pets.png"))
         }
 
+        let moods3D: [(PetMood, PetRole, String, Double)] = [
+            (.idle, .server, "idle", -0.24),
+            (.working, .server, "working", -0.22),
+            (.happy, .server, "happy", 0.24),
+            (.sad, .server, "sad", -0.18),
+            (.sprint, .server, "sprint", -0.30),
+            (.wave, .server, "wave", -0.20),
+            (.coffee, .server, "coffee", -0.24),
+            (.music, .server, "music", 0.22),
+            (.flower, .server, "flower", -0.22),
+            (.sprout, .server, "sprout", 0.20),
+            (.moon, .server, "moon", -0.22),
+            (.working, .agent, "agent", 0.28),
+        ]
+        let scenes3D: [(PetMood, Tako3DScene, String)] = [
+            (.working, .serverRack, "rack"),
+            (.waiting, .hourglass, "hourglass"),
+            (.happy, .printer, "printer"),
+            (.sad, .rackCrash, "crash"),
+        ]
+        let pets3D = VStack(spacing: 18) {
+            HStack(spacing: 20) {
+                ForEach(0..<6, id: \.self) { i in
+                    let item = moods3D[i]
+                    VStack(spacing: 8) {
+                        Tako3DView(mood: item.0, role: item.1, size: 76, tick: 3, yaw: item.3, pitch: 0.26)
+                        Text(item.2).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+            }
+            HStack(spacing: 20) {
+                ForEach(6..<12, id: \.self) { i in
+                    let item = moods3D[i]
+                    VStack(spacing: 8) {
+                        Tako3DView(mood: item.0, role: item.1, size: 76, tick: 3, yaw: item.3, pitch: 0.26)
+                        Text(item.2).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+            }
+            HStack(spacing: 20) {
+                ForEach(0..<scenes3D.count, id: \.self) { i in
+                    let item = scenes3D[i]
+                    VStack(spacing: 8) {
+                        Tako3DView(mood: item.0, role: .server, scene: item.1, size: 76, tick: 3, yaw: -0.16, pitch: 0.13)
+                        Text(item.2).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+            }
+        }
+        .padding(28).background(Color(red: 0.08, green: 0.09, blue: 0.13))
+        let pr3d = ImageRenderer(content: pets3D); pr3d.scale = 2
+        if let img = pr3d.nsImage, let tiff = img.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: url.appendingPathComponent("pets-3d.png"))
+        }
+
+        // 软糖桌宠、徽章、贴右边偷看与浅色桌面
+        let petDemo = VStack(spacing: 16) {
+            HStack(spacing: 24) {
+                DesktopPetView(engine: engine, store: store, motion: DesktopPetMotion(), agentOverride: false,
+                               previewBubble: PetBubble(icon: "checkmark", text: L("完成", "Done"), tint: Theme.mint, expiresAt: .distantFuture))
+                DesktopPetView(engine: engine, store: store, motion: DesktopPetMotion(), agentOverride: true,
+                               previewBubble: PetBubble(icon: "heart.fill", text: "", tint: Color(red: 1, green: 0.48, blue: 0.65), expiresAt: .distantFuture))
+                DesktopPetView(engine: engine, store: store, motion: DesktopPetMotion(), agentOverride: false, previewPeek: .right)
+                    .overlay(Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1), alignment: .trailing)
+            }
+            .padding(20).background(Color(red: 0.10, green: 0.12, blue: 0.18), in: RoundedRectangle(cornerRadius: 14))
+
+            HStack(spacing: 24) {
+                DesktopPetView(engine: engine, store: store, motion: DesktopPetMotion(), agentOverride: false)
+                DesktopPetView(engine: engine, store: store, motion: DesktopPetMotion(), agentOverride: false, previewPeek: .right)
+                    .overlay(Rectangle().fill(Color.black.opacity(0.18)).frame(width: 1), alignment: .trailing)
+                PetView(mood: .idle, size: 52, animated: false, showGlow: false)
+                    .frame(width: 78, height: 78)
+            }
+            .padding(20).background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .padding(20).background(Color(red: 0.08, green: 0.09, blue: 0.13))
+        let pdr = ImageRenderer(content: petDemo); pdr.scale = 2
+        if let img = pdr.nsImage, let tiff = img.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: url.appendingPathComponent("desktop-pet-3d.png"))
+        }
+
         shot("collapsed", hovering: false, height: 120)
         engine.currentEvent = IslandEvent(kind: .finished, title: L("NEP 训练完成", "NEP training finished"),
                                           subtitle: L("20,000 代 · nep-train", "20,000 gen · nep-train"),
@@ -94,7 +180,8 @@ enum PreviewRenderer {
         shot("toast-failed", hovering: false, height: 150)
         engine.currentEvent = nil
         shot("expanded", hovering: true, height: 560)
-        shot("desktop-pet", hovering: false, width: 64, height: 64, bare: true, floating: true)
+        let petDim = store.settings.petSize.windowSize
+        shot("desktop-pet", hovering: false, width: petDim, height: petDim, bare: true, floating: true)
         shot("desktop-pet-panel", hovering: true, height: 700, floating: true)
 
         // README 动图用的三帧：同一尺寸的 收起 → 完成提示 → 展开（scripts/readme_gif.sh 拼成 GIF）
@@ -173,6 +260,106 @@ enum PreviewRenderer {
                               HistoryEntry(id: "31009", name: "nep_train_LLZO", state: "COMPLETED", elapsed: 18_400,
                                            endedAt: now.addingTimeInterval(-900), dir: "/home/demo/Li3PS4/nep-train"))
 
+        // 工作台用离屏窗口，检查深浅双主题下的卡片、单机大屏、预计完成时间轴/日历和 Agent 页面。
+        IslandPreview.active = false
+        let workbench = WorkbenchWindow(engine: engine, store: store)
+        workbench.setFrameOrigin(NSPoint(x: -5000, y: -5000))
+        workbench.orderFrontRegardless()
+        func wbShot(_ name: String, theme: WorkbenchTheme, width: CGFloat = 1160, height: CGFloat = 790,
+                    configure: () -> Void) {
+            store.settings.workbenchTheme = theme
+            workbench.appearance = theme.nsAppearance
+            workbench.setContentSize(NSSize(width: width, height: height))
+            configure()
+            for _ in 0..<10 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            if let view = workbench.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(
+                    to: url.appendingPathComponent(name + ".png"))
+            }
+        }
+        let gpuHostID = store.settings.hosts.count > 1 ? store.settings.hosts[1].id : store.settings.hosts[0].id
+        for (suffix, theme) in [("", WorkbenchTheme.dark), ("-light", WorkbenchTheme.light)] {
+            wbShot("workbench-server" + suffix, theme: theme) {
+                workbench.vm.isAgentMode = false
+                workbench.vm.workbenchHost = nil
+                workbench.vm.page = .list
+            }
+            wbShot("workbench-host" + suffix, theme: theme) {
+                workbench.vm.isAgentMode = false
+                workbench.vm.workbenchHost = gpuHostID
+                workbench.vm.page = .list
+            }
+            wbShot("workbench-jobs" + suffix, theme: theme) {
+                workbench.vm.workbenchHost = nil
+                workbench.vm.jobsFilter = JobsFilter()
+                workbench.vm.page = .jobs
+            }
+            wbShot("workbench-schedule" + suffix, theme: theme) {
+                workbench.vm.isAgentMode = false
+                workbench.vm.workbenchHost = nil
+                workbench.vm.jobsFilter = JobsFilter(timeline: true)
+                workbench.vm.workbenchScheduleMode = .timeline
+                workbench.vm.page = .jobs
+            }
+            wbShot("workbench-schedule-cal" + suffix, theme: theme) {
+                workbench.vm.isAgentMode = false
+                workbench.vm.workbenchHost = nil
+                workbench.vm.jobsFilter = JobsFilter(timeline: true)
+                workbench.vm.workbenchScheduleMode = .calendar
+                workbench.vm.page = .jobs
+            }
+            wbShot("workbench-agent" + suffix, theme: theme) {
+                workbench.vm.isAgentMode = true
+                workbench.vm.workbenchHost = nil
+                workbench.vm.page = .list
+            }
+        }
+        wbShot("workbench-server-narrow", theme: .light, width: 900, height: 600) {
+            workbench.vm.isAgentMode = false
+            workbench.vm.workbenchHost = nil
+            workbench.vm.page = .list
+        }
+        wbShot("workbench-jobs-narrow", theme: .light, width: 900, height: 600) {
+            workbench.vm.jobsFilter = JobsFilter(status: .pending)
+            workbench.vm.page = .jobs
+        }
+        wbShot("workbench-agent-narrow", theme: .dark, width: 900, height: 600) {
+            workbench.vm.isAgentMode = true
+            workbench.vm.workbenchHost = nil
+            workbench.vm.page = .list
+        }
+        let originalCosts = engine.costs.entries
+        let billingEnabled = store.settings.billingEnabled
+        store.settings.billingEnabled = true
+        engine.costs.replaceAll(DemoData.costEntries(host: slurmHost.id))
+        wbShot("workbench-costs", theme: .dark) {
+            workbench.vm.isAgentMode = false
+            workbench.vm.page = .costs
+        }
+        wbShot("workbench-history", theme: .dark) {
+            workbench.vm.jobsInitialHistory = true
+            workbench.vm.jobsFilter = JobsFilter()
+            workbench.vm.page = .jobs
+        }
+        if let original = engine.snapshots[slurmHost.id] {
+            var sample = original
+            sample.disks.append(DiskStat(mount: "/scratch", usedKB: 98, totalKB: 100))
+            if let index = sample.jobs.firstIndex(where: { $0.app != nil }) {
+                sample.jobs[index].app?.updatedAt = now.addingTimeInterval(-86_400)
+            }
+            engine.setPreviewSnapshot(sample, for: slurmHost.id)
+            wbShot("workbench-attention", theme: .light) {
+                workbench.vm.jobsInitialHistory = false
+                workbench.vm.jobsFilter = JobsFilter(focus: true)
+            }
+            engine.setPreviewSnapshot(original, for: slurmHost.id)
+        }
+        engine.costs.replaceAll(originalCosts)
+        store.settings.billingEnabled = billingEnabled
+        store.settings.workbenchTheme = .system
+        workbench.close()
+        IslandPreview.active = true
         page("jobs", AllJobsPage(engine: engine, store: store, filter: .constant(JobsFilter()), onBack: {}, onOpen: { _, _ in }))
         page("jobs-calendar-28", AllJobsPage(engine: engine, store: store, filter: .constant(JobsFilter(timeline: true, horizon: 28)), onBack: {}, onOpen: { _, _ in }))
         page("jobs-timeline", AllJobsPage(engine: engine, store: store, filter: .constant(JobsFilter(timeline: true)), onBack: {}, onOpen: { _, _ in }))
@@ -227,10 +414,12 @@ enum PreviewRenderer {
         }
         UpdateChecker.shared.setPreviewState(.idle)
         settingsShot("settings-host", .host(store.settings.hosts[0].id), dark: true)
-        // 整页（自查用：页面下方的目录过滤、日志保留等）
+        // 整页（自查用：页面下方的目录过滤、日志保留、状态栏自定义等）
+        store.settings.displayMode = .statusBar
         store.settings.quietHours = true
         store.settings.alertStalled = true
-        settingsShot("settings-general-full", .general, dark: true, height: 2050)
+        settingsShot("settings-general-full", .general, dark: true, height: 2250)
+        store.settings.displayMode = .island
         store.settings.alertStalled = false
         store.settings.quietHours = false
         // 副屏页（打开"外接副屏"后才出现；没有连接时板子设置那组不显示）

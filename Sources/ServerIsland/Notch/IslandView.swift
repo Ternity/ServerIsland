@@ -8,6 +8,7 @@ final class IslandViewModel: ObservableObject {
     }
     @Published var geometry = NotchGeometry.current()
     @Published var floating = false
+    @Published var statusBarMode = false
     @Published var anchorBottom = false
     @Published var isAgentMode = false
     @Published var agentTab: AgentIslandPage.Tab = .usage
@@ -36,6 +37,11 @@ final class IslandViewModel: ObservableObject {
         isAgentMode.toggle()
     }
     var openSettings: () -> Void = {}
+    var openWorkbench: () -> Void = {}
+    @Published var workbenchHost: UUID?
+    @Published var workbenchScheduleMode: WorkbenchSchedulePage.Mode = .timeline
+    @Published var focusSearchTrigger = 0
+    var jobsInitialHistory = false
 
     func contentHeight(_ hosts: [(HostConfig, HostSnapshot)], fold: Bool) -> CGFloat {
         if isAgentMode { return IslandLayout.agentHeight }
@@ -55,7 +61,7 @@ struct IslandRootView: View {
 
     private var mode: IslandMode {
         IslandLayout.mode(hovering: vm.hovering, engine: engine,
-                          style: vm.floating ? .never : store.settings.collapsedStyle, agentMode: agentSummary)
+                          style: (vm.floating || vm.statusBarMode) ? .never : store.settings.collapsedStyle, agentMode: agentSummary)
     }
 
     var body: some View {
@@ -356,14 +362,8 @@ struct ExpandedContent: View {
                 if vm.isAgentMode {
                     AgentIslandPage(engine: engine, externalTab: $vm.agentTab)
                         .transition(.offset(x: 12).combined(with: .opacity))
-                } else if vm.page != .list {
-                    page
-                } else if hosts.isEmpty {
-                    emptyState
-                } else if scrolls {
-                    MaybeScroll(showsIndicators: false) { cards }
                 } else {
-                    cards
+                    ServerPanel(engine: engine, vm: vm, store: store, hosts: hosts, scrolls: scrolls)
                 }
             }
             .frame(height: contentHeight, alignment: .top)
@@ -380,10 +380,33 @@ struct ExpandedContent: View {
         }
     }
 
+}
+
+/// 工作台与灵动岛共用服务器操作和详情导航，各自保留选择与筛选条件。
+struct ServerPanel: View {
+    @ObservedObject var engine: MonitorEngine
+    @ObservedObject var vm: IslandViewModel
+    @ObservedObject var store: ConfigStore
+    var hosts: [(HostConfig, HostSnapshot)]
+    var scrolls: Bool
+    var workbench = false
+
+    var body: some View {
+        if vm.page != .list {
+            page
+        } else if hosts.isEmpty {
+            emptyState
+        } else if scrolls {
+            MaybeScroll(showsIndicators: workbench) { cards }
+        } else {
+            cards
+        }
+    }
+
     private var cards: some View {
-        let g = IslandLayout.groups(hosts, fold: store.settings.foldIdleHosts)
+        let g = IslandLayout.groups(hosts, fold: !workbench && store.settings.foldIdleHosts)
         return TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(spacing: IslandLayout.cardGap) {
+            VStack(spacing: workbench ? 16 : IslandLayout.cardGap) {
                 ForEach(g.cards, id: \.0.id) { host, snap in card(host, snap, context.date) }
                 if !g.idle.isEmpty {
                     IdleHostsRow(hosts: g.idle, expanded: vm.showIdle) {
@@ -421,7 +444,7 @@ struct ExpandedContent: View {
                  onToggleMute: { engine.toggleMute(host.id) },
                  loggingIn: engine.loggingIn.contains(host.id),
                  starred: Set(store.settings.starredJobs.filter { $0.hostID == host.id }.map(\.jobID)),
-                 onStar: { engine.toggleStar(hostID: host.id, job: $0) })
+                 onStar: { engine.toggleStar(hostID: host.id, job: $0) }, workbench: workbench)
     }
 
     @ViewBuilder
@@ -447,7 +470,7 @@ struct ExpandedContent: View {
                                       vm.pinnedJob = e
                                       vm.page = .job(host: hid, job: e.id)
                                   })
-                        .id(jid)
+                        .id(vm.page)
                 }
             }
         case .history(let hid):
@@ -457,11 +480,17 @@ struct ExpandedContent: View {
         case .partitions(let hid):
             if let host = store.host(hid) { PartitionsPage(host: host, engine: engine, onBack: back) }
         case .jobs:
-            AllJobsPage(engine: engine, store: store, filter: $vm.jobsFilter, onBack: back) { host, job in
-                vm.pinnedJob = job
-                vm.returnPage = .jobs
-                vm.page = .job(host: host.id, job: job.id)
-            }
+            AllJobsPage(engine: engine, store: store, filter: $vm.jobsFilter, onBack: back,
+                        onOpen: { host, job in
+                            vm.pinnedJob = job
+                            vm.returnPage = .jobs
+                            vm.page = .job(host: host.id, job: job.id)
+                        }, initialShowHistory: vm.jobsInitialHistory, onOpenHost: { id in
+                            vm.workbenchHost = id
+                            vm.returnPage = nil
+                            vm.page = .list
+                        })
+                .id(workbench && vm.jobsFilter.focus)
         case .costs:
             CostPage(engine: engine, store: store, onBack: back,
                      onOpenSettings: { SettingsView.open(.billing, show: vm.openSettings) })
@@ -470,6 +499,9 @@ struct ExpandedContent: View {
         }
     }
 
+}
+
+extension ExpandedContent {
     private var header: some View {
         let sideWidth = max(0, (IslandLayout.spec(mode: .expanded, geometry: vm.geometry, contentHeight: 0).size.width
                                 - 28 - 2 * IslandLayout.sidePad - vm.geometry.notchWidth) / 2 - 6)
@@ -569,7 +601,7 @@ struct ExpandedContent: View {
 
             Spacer(minLength: 0)
 
-            HStack(spacing: 8) {
+            HStack(spacing: !isAgentMode && store.settings.billingEnabled ? 3 : 6) {
                 if !isAgentMode {
                     GlobalPollMenu(store: store, engine: engine)
                     if store.settings.billingEnabled {
@@ -584,6 +616,7 @@ struct ExpandedContent: View {
                         if vm.page == .jobs { vm.page = .list } else { vm.openAllJobs() }
                     }
                 }
+                IslandIconButton(systemName: "rectangle.split.2x1", help: L("打开工作台", "Open Workbench"), action: vm.openWorkbench)
                 IslandIconButton(systemName: vm.pinned ? "pin.fill" : "pin", help: vm.pinned ? L("取消固定", "Unpin") : L("固定面板（鼠标移开也不收起）", "Pin (stay open when the mouse leaves)"),
                                  active: vm.pinned) {
                     vm.pinned.toggle()
@@ -633,6 +666,9 @@ struct ExpandedContent: View {
         .help(help)
     }
 
+}
+
+extension ServerPanel {
     private var emptyState: some View {
         VStack(spacing: 8) {
             PetView(mood: .idle, size: 30)
@@ -696,7 +732,7 @@ struct GlobalPollMenu: View {
             }
             .foregroundStyle(store.settings.autoRefresh ? (hovering ? Theme.text : Theme.secondary) : Theme.amber)
             .padding(.horizontal, 8).frame(height: 24)
-            .background(Capsule().fill(store.settings.autoRefresh ? Color.white.opacity(hovering ? 0.14 : 0.07)
+            .background(Capsule().fill(store.settings.autoRefresh ? (hovering ? Theme.surfaceStrong : Theme.surface)
                                                                   : Theme.amber.opacity(0.16)))
             .fixedSize()
     }
